@@ -26,7 +26,7 @@ Open the shell on a node with Session Manager. The nodes have no inbound SSH.
 | Console | `packetquay-console` | `sudo journalctl -u packetquay-console` | `sudo systemctl restart packetquay-console` |
 | Relay | `packetquay-relay` | `sudo journalctl -u packetquay-relay --since '15 minutes ago'` | `sudo systemctl restart packetquay-relay` |
 
-Validate the console configuration before a restart with `sudo nginx -t -c /opt/packetquay/app/console/nginx.conf`.
+Console access log lines appear in the journal under the `packetquay_console` tag: `sudo journalctl -t packetquay_console`. Validate the console configuration before a restart with `sudo nginx -t -c /opt/packetquay/app/console/nginx.conf`.
 
 ## Common failures
 

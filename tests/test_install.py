@@ -19,6 +19,12 @@ class InstallScriptTest(unittest.TestCase):
         self.assertIn("ProtectHome=read-only", unit)
         self.assertNotIn("ProtectHome=true", unit)
 
+    def test_nginx_does_not_open_stdout_directly(self):
+        # nginx fails to start under systemd with: open() "/dev/stdout" failed (6: No such device or address)
+        config = (ROOT / "app/console/nginx.conf").read_text()
+        self.assertNotIn("/dev/stdout", config)
+        self.assertNotIn("/dev/stderr", config)
+
     def test_services_recover_when_dependencies_start_late(self):
         for name in ("packetquay-relay", "packetquay-console"):
             with self.subTest(name):
