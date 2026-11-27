@@ -38,6 +38,18 @@ Console access log lines appear in the journal under the `packetquay_console` ta
 | HTTPS fails with a trust error | Beacon holds an old lab CA | Rerun the deploy. The workflow copies the current CA to Beacon. |
 | Console certificate expiry | The server certificate lasts 90 days | Rerun the deploy. `scripts/tls.sh` reissues the CA and certificate when less than a day remains. |
 
+## Optional: reach Quay Console from your workstation's public IP
+
+By default the console is private and reached through a Session Manager tunnel. To reach it directly from one workstation instead:
+
+1. Add the Actions variable `CONSOLE_ALLOWED_CIDR`, for example `203.0.113.7/32`. Only ranges from `/24` to `/32` are accepted. Find your address with `curl https://checkip.amazonaws.com`.
+2. Run the deploy workflow. The console instance moves to the public subnet with an Elastic IP, so it is replaced and its private address becomes `10.42.0.10`. The security group allows port 443 only from that range. The log ends with the console's public IP.
+3. On the workstation, map the name to that IP in an elevated shell: `Add-Content C:\Windows\System32\drivers\etc\hosts "<PUBLIC_IP> console.packetquay.example.test"`. On Linux or macOS, add the same line to `/etc/hosts`.
+4. Trust only the public lab CA for the test browser, as in the README, and open `https://console.packetquay.example.test`.
+5. When you finish, remove the hosts line and the CA trust. Delete the variable and redeploy to return the console to the private subnet, or run the teardown workflow.
+
+The console has no login. Keep the range narrow, and update the variable when your home address changes. A range that stops matching your address blocks you until you redeploy. The `https://10.42.10.10` drills in `docs/lab.md` use `10.42.0.10` while the console is public.
+
 ## Tear down
 
 Run **Tear down PacketQuay in AWS** from `main` and type `DELETE` in the confirmation field. The workflow runs `scripts/teardown.sh`, which deletes `packetquay-nodes`, then `packetquay-database`, then `packetquay-foundation`. It skips stacks that are already gone and stops on the first failed deletion. The database template deletes synthetic lab data.

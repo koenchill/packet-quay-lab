@@ -1,5 +1,27 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
+  "Parameters": {
+    "ConsoleClientCidr": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^([0-9]{1,3}\\.){3}[0-9]{1,3}/(2[4-9]|3[0-2])$",
+      "ConstraintDescription": "Leave empty to keep the console private, or give an IPv4 CIDR between /24 and /32."
+    }
+  },
+  "Conditions": {
+    "ExposeConsole": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "ConsoleClientCidr"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
   "Resources": {
     "Vpc": {
       "Type": "AWS::EC2::VPC",
@@ -304,6 +326,22 @@
         "ToPort": 443
       }
     },
+    "OperatorToConsole": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Condition": "ExposeConsole",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ConsoleGroup"
+        },
+        "CidrIp": {
+          "Ref": "ConsoleClientCidr"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443,
+        "Description": "Operator workstation to Quay Console"
+      }
+    },
     "RelayToDb": {
       "Type": "AWS::EC2::SecurityGroupIngress",
       "Properties": {
@@ -320,6 +358,11 @@
     }
   },
   "Outputs": {
+    "PublicSubnet": {
+      "Value": {
+        "Ref": "PublicSubnet"
+      }
+    },
     "AppSubnet": {
       "Value": {
         "Ref": "AppSubnet"

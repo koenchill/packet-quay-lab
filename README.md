@@ -37,6 +37,8 @@ The lab uses a private Route 53 zone, three application security groups, one dat
 | AWSACCOUNTID | AWS_ACCOUNT_ID |
 | AWSREGION | AWS_REGION |
 
+Optionally add the variable `CONSOLE_ALLOWED_CIDR`, such as `203.0.113.7/32`, to reach Quay Console directly from that address instead of through the tunnel. See the [operations runbook](docs/operations.md) before using it.
+
 The workflow fails when an instance fails to register, an install fails, or the event readback fails. On a first failure, open the run log and inspect the first failing CloudFormation resource event or Systems Manager command. Check EC2 agent connectivity and NAT if the instance stays offline. See [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) and [OIDC subject formats](https://docs.github.com/en/actions/reference/security/oidc).
 
 ## Open Quay Console

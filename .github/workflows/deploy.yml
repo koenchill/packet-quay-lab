@@ -18,6 +18,8 @@ jobs:
       ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
       EXPECTED_ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
       CFN_ROLE_ARN: ${{ vars.CFN_ROLE_ARN }}
+      # Optional. Leave unset to keep Quay Console private. Example: 203.0.113.7/32
+      CONSOLE_ALLOWED_CIDR: ${{ vars.CONSOLE_ALLOWED_CIDR }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Test package and validate AWS templates

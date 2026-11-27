@@ -5,6 +5,16 @@ set -euo pipefail
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 [[ "$ARTIFACT_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
 [[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]]
+# Optional: allow one workstation or small network to reach Quay Console on 443 over its public IP.
+client_cidr=${CONSOLE_ALLOWED_CIDR:-}
+expose=false
+if [[ -n "$client_cidr" ]]; then
+  [[ "$client_cidr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/(2[4-9]|3[0-2])$ && "$client_cidr" != 0.* ]] || {
+    echo "CONSOLE_ALLOWED_CIDR must be an IPv4 CIDR between /24 and /32, not an open range" >&2
+    exit 2
+  }
+  expose=true
+fi
 [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_ACCOUNT" ]]
 export AWS_PAGER=""
 tmp=$(mktemp -d)
@@ -103,14 +113,14 @@ tar -xzf \"\$release_dir/release.tar.gz\" -C \"\$release_dir\"
 bash \"\$release_dir/scripts/install.sh\" $args" >&2
 }
 
-deploy foundation
+deploy foundation --parameter-overrides "ConsoleClientCidr=$client_cidr"
 db_params=$(parameters foundation DbASubnet DbBSubnet DbGroup)
 mapfile -t db_inputs <<< "$db_params"
 deploy database --parameter-overrides "${db_inputs[@]}"
-node_params=$(parameters foundation AppSubnet Zone ConsoleGroup RelayGroup BeaconGroup)
+node_params=$(parameters foundation AppSubnet PublicSubnet Zone ConsoleGroup RelayGroup BeaconGroup)
 secret_params=$(parameters database AdminSecret AppSecret)
 mapfile -t node_inputs <<< "$node_params"$'\n'"$secret_params"
-deploy nodes --parameter-overrides "${node_inputs[@]}" "Bucket=$ARTIFACT_BUCKET"
+deploy nodes --parameter-overrides "${node_inputs[@]}" "Bucket=$ARTIFACT_BUCKET" "ExposeConsole=$expose"
 relay=$(output nodes Relay)
 console=$(output nodes Console)
 beacon=$(output nodes Beacon)
@@ -130,4 +140,7 @@ printf '%s' '$certificate' | base64 -d > /opt/packetquay/lab-ca.pem
 curl -fsS --noproxy '*' --retry 5 --retry-all-errors --max-time 8 --cacert /opt/packetquay/lab-ca.pem https://console.packetquay.example.test/ -o /opt/packetquay/console-smoke.html
 grep -q 'Quay Console' /opt/packetquay/console-smoke.html
 python3 /opt/packetquay/app/beacon/beacon.py --relay http://relay.packetquay.example.test:8080 --console https://console.packetquay.example.test --ca /opt/packetquay/lab-ca.pem"
+if [[ "$expose" == true ]]; then
+  echo "Quay Console public IP (443 allowed from $client_cidr): $(output nodes ConsolePublicIp)"
+fi
 echo "PacketQuay verified commit $GITHUB_SHA"
