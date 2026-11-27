@@ -119,7 +119,8 @@ deploy database --parameter-overrides "${db_inputs[@]}"
 node_params=$(parameters foundation AppSubnet PublicSubnet Zone ConsoleGroup RelayGroup BeaconGroup)
 secret_params=$(parameters database AdminSecret AppSecret)
 mapfile -t node_inputs <<< "$node_params"$'\n'"$secret_params"
-deploy nodes --parameter-overrides "${node_inputs[@]}" "Bucket=$ARTIFACT_BUCKET"
+# Pass the pinned AMI explicitly: an existing stack otherwise keeps its previously stored Ami value.
+deploy nodes --parameter-overrides "${node_inputs[@]}" "Bucket=$ARTIFACT_BUCKET" "Ami=${NODE_AMI_ID:-ami-0aacbf72109c53c0c}"
 relay=$(output nodes Relay)
 console=$(output nodes Console)
 beacon=$(output nodes Beacon)

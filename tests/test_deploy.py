@@ -98,6 +98,11 @@ class DeployTest(unittest.TestCase):
                       and a[a.index("--stack-name") + 1] == f"packetquay-{stack}")
         return deploy[deploy.index("--parameter-overrides") + 1:]
 
+    def test_nodes_stack_receives_the_pinned_ami(self):
+        run, log = self.run_workflow()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("Ami=ami-0aacbf72109c53c0c", self.overrides(log, "nodes"))
+
     def test_console_port_stays_closed_without_an_allowed_client(self):
         run, log = self.run_workflow()
         self.assertEqual(run.returncode, 0, run.stderr)
