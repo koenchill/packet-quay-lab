@@ -183,6 +183,47 @@
                 {
                   "Effect": "Allow",
                   "Action": [
+                    "kms:DescribeKey",
+                    "kms:ListAliases"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestedRegion": {
+                        "Ref": "AWS::Region"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:CreateGrant",
+                    "kms:Encrypt",
+                    "kms:Decrypt",
+                    "kms:ReEncrypt*",
+                    "kms:GenerateDataKey*"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": [
+                        {
+                          "Fn::Sub": "rds.${AWS::Region}.amazonaws.com"
+                        },
+                        {
+                          "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                        },
+                        {
+                          "Fn::Sub": "ec2.${AWS::Region}.amazonaws.com"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
                     "route53:CreateHostedZone",
                     "route53:GetHostedZone",
                     "route53:DeleteHostedZone",

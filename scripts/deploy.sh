@@ -18,6 +18,15 @@ deploy() {
   shift
   local role_args=()
   if [[ -n "${CFN_ROLE_ARN:-}" ]]; then role_args=(--role-arn "$CFN_ROLE_ARN"); fi
+  # A stack whose first creation failed cannot be updated; remove it so the rerun can create it.
+  local status
+  status=$(aws cloudformation describe-stacks --stack-name "packetquay-$name" \
+    --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
+  if [[ "$status" == ROLLBACK_COMPLETE ]]; then
+    echo "Removing failed stack packetquay-$name before retrying"
+    aws cloudformation delete-stack --stack-name "packetquay-$name"
+    aws cloudformation wait stack-delete-complete --stack-name "packetquay-$name"
+  fi
   aws cloudformation deploy --stack-name "packetquay-$name" --template-file "infra/$name.json" \
     --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset --tags Project=PacketQuay \
     "${role_args[@]}" "$@"

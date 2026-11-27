@@ -16,6 +16,9 @@ with open(os.environ["AWS_TRACE"], "a") as out:
     out.write(json.dumps(args) + "\n")
 if (service, action) == ("sts", "get-caller-identity"):
     print("123456789012")
+elif (service, action) == ("cloudformation", "describe-stacks") and "StackStatus" in " ".join(args):
+    name = args[args.index("--stack-name") + 1]
+    print("ROLLBACK_COMPLETE" if name == os.environ.get("ROLLBACK_STACK") else "CREATE_COMPLETE")
 elif (service, action) == ("cloudformation", "describe-stacks"):
     key = re.search("OutputKey=='([^']+)'", " ".join(args))[1]
     print({"Console":"i-console", "Relay":"i-relay", "Beacon":"i-beacon"}.get(key, key.lower()))
@@ -36,7 +39,7 @@ elif (service, action) == ("ssm", "get-command-invocation"):
 
 @unittest.skipUnless(shutil.which("jq"), "requires jq")
 class DeployTest(unittest.TestCase):
-    def run_workflow(self, fail=False, account="123456789012", region="us-east-1"):
+    def run_workflow(self, fail=False, account="123456789012", region="us-east-1", rollback=""):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             cli = work / "aws"
@@ -48,7 +51,7 @@ class DeployTest(unittest.TestCase):
             env = dict(os.environ, PATH=f"{work}:{os.environ['PATH']}", AWS_REGION=region,
                        EXPECTED_ACCOUNT=account, ARTIFACT_BUCKET="test-artifacts",
                        GITHUB_SHA="a"*40, AWS_TRACE=str(log), TEST_CA=str(work / "tls/ca.pem"),
-                       FAIL_SSM="1" if fail else "", CFN_ROLE_ARN="")
+                       FAIL_SSM="1" if fail else "", CFN_ROLE_ARN="", ROLLBACK_STACK=rollback)
             run = subprocess.run(["bash", "scripts/deploy.sh"], cwd=ROOT, env=env,
                                  capture_output=True, text=True, timeout=15)
             lines = log.read_text().splitlines() if log.exists() else []
@@ -78,6 +81,15 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(len(installs), 3)
         for command in installs:
             self.assertIn("AWS_DEFAULT_REGION='eu-west-2'", " ".join(command))
+
+    def test_failed_first_create_is_removed_before_retry(self):
+        run, log = self.run_workflow(rollback="packetquay-database")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        calls = [(a[1], a[a.index("--stack-name") + 1]) for a in log
+                 if a[0] == "cloudformation" and a[1] in {"delete-stack", "deploy"}]
+        self.assertEqual(calls.index(("delete-stack", "packetquay-database")) + 1,
+                         calls.index(("deploy", "packetquay-database")))
+        self.assertEqual(sum(a[1] == "delete-stack" for a in log if a[0] == "cloudformation"), 1)
 
     def test_malformed_region_is_rejected_before_changes(self):
         run, log = self.run_workflow(region="us-east-1'; touch /tmp/x; '")
