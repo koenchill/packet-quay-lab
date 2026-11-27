@@ -1,0 +1,90 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Resources": {
+    "DbSubnets": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "Two private PacketQuay subnets",
+        "SubnetIds": [
+          {
+            "Ref": "DbASubnet"
+          },
+          {
+            "Ref": "DbBSubnet"
+          }
+        ]
+      }
+    },
+    "Db": {
+      "Type": "AWS::RDS::DBInstance",
+      "Properties": {
+        "Engine": "postgres",
+        "DBName": "packetquay",
+        "DBInstanceClass": "db.t4g.micro",
+        "AllocatedStorage": "20",
+        "StorageType": "gp3",
+        "StorageEncrypted": true,
+        "PubliclyAccessible": false,
+        "MultiAZ": false,
+        "DBSubnetGroupName": {
+          "Ref": "DbSubnets"
+        },
+        "VPCSecurityGroups": [
+          {
+            "Ref": "DbGroup"
+          }
+        ],
+        "MasterUsername": "pqadmin",
+        "ManageMasterUserPassword": true,
+        "BackupRetentionPeriod": 0
+      },
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete"
+    },
+    "AppSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "GenerateSecretString": {
+          "SecretStringTemplate": "{\"username\":\"pq_app\"}",
+          "GenerateStringKey": "password",
+          "ExcludePunctuation": true,
+          "PasswordLength": 32
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "DbHost": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Db",
+          "Endpoint.Address"
+        ]
+      }
+    },
+    "AdminSecret": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Db",
+          "MasterUserSecret.SecretArn"
+        ]
+      }
+    },
+    "AppSecret": {
+      "Value": {
+        "Ref": "AppSecret"
+      }
+    }
+  },
+  "Parameters": {
+    "DbASubnet": {
+      "Type": "String"
+    },
+    "DbBSubnet": {
+      "Type": "String"
+    },
+    "DbGroup": {
+      "Type": "String"
+    }
+  }
+}

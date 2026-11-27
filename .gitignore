@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.sqlite*
+*.pem
+*.key
+.env*
+*.tar.gz

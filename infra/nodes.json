@@ -1,0 +1,435 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Resources": {
+    "ConsoleRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "PacketQuayNode",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/packetquay/releases/*"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Path": "/packetquay/"
+      }
+    },
+    "ConsoleProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "ConsoleRole"
+          }
+        ],
+        "Path": "/packetquay/"
+      }
+    },
+    "Console": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": "t3.micro",
+        "SubnetId": {
+          "Ref": "AppSubnet"
+        },
+        "SecurityGroupIds": [
+          {
+            "Ref": "ConsoleGroup"
+          }
+        ],
+        "PrivateIpAddress": "10.42.10.10",
+        "IamInstanceProfile": {
+          "Ref": "ConsoleProfile"
+        },
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "Encrypted": true,
+              "VolumeType": "gp3",
+              "VolumeSize": 12,
+              "DeleteOnTermination": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "packetquay-console"
+          },
+          {
+            "Key": "Project",
+            "Value": "PacketQuay"
+          },
+          {
+            "Key": "PacketQuayNode",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "ConsoleRecord": {
+      "Type": "AWS::Route53::RecordSet",
+      "Properties": {
+        "HostedZoneId": {
+          "Ref": "Zone"
+        },
+        "Name": "console.packetquay.example.test.",
+        "Type": "A",
+        "TTL": "60",
+        "ResourceRecords": [
+          {
+            "Fn::GetAtt": [
+              "Console",
+              "PrivateIp"
+            ]
+          }
+        ]
+      }
+    },
+    "RelayRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "PacketQuayNode",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/packetquay/releases/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "AdminSecret"
+                    },
+                    {
+                      "Ref": "AppSecret"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "Path": "/packetquay/"
+      }
+    },
+    "RelayProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "RelayRole"
+          }
+        ],
+        "Path": "/packetquay/"
+      }
+    },
+    "Relay": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": "t3.micro",
+        "SubnetId": {
+          "Ref": "AppSubnet"
+        },
+        "SecurityGroupIds": [
+          {
+            "Ref": "RelayGroup"
+          }
+        ],
+        "PrivateIpAddress": "10.42.10.20",
+        "IamInstanceProfile": {
+          "Ref": "RelayProfile"
+        },
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "Encrypted": true,
+              "VolumeType": "gp3",
+              "VolumeSize": 12,
+              "DeleteOnTermination": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "packetquay-relay"
+          },
+          {
+            "Key": "Project",
+            "Value": "PacketQuay"
+          },
+          {
+            "Key": "PacketQuayNode",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "RelayRecord": {
+      "Type": "AWS::Route53::RecordSet",
+      "Properties": {
+        "HostedZoneId": {
+          "Ref": "Zone"
+        },
+        "Name": "relay.packetquay.example.test.",
+        "Type": "A",
+        "TTL": "60",
+        "ResourceRecords": [
+          {
+            "Fn::GetAtt": [
+              "Relay",
+              "PrivateIp"
+            ]
+          }
+        ]
+      }
+    },
+    "BeaconRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyName": "PacketQuayNode",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/packetquay/releases/*"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Path": "/packetquay/"
+      }
+    },
+    "BeaconProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "BeaconRole"
+          }
+        ],
+        "Path": "/packetquay/"
+      }
+    },
+    "Beacon": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": "t3.micro",
+        "SubnetId": {
+          "Ref": "AppSubnet"
+        },
+        "SecurityGroupIds": [
+          {
+            "Ref": "BeaconGroup"
+          }
+        ],
+        "PrivateIpAddress": "10.42.10.30",
+        "IamInstanceProfile": {
+          "Ref": "BeaconProfile"
+        },
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "Encrypted": true,
+              "VolumeType": "gp3",
+              "VolumeSize": 12,
+              "DeleteOnTermination": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "packetquay-beacon"
+          },
+          {
+            "Key": "Project",
+            "Value": "PacketQuay"
+          },
+          {
+            "Key": "PacketQuayNode",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "BeaconRecord": {
+      "Type": "AWS::Route53::RecordSet",
+      "Properties": {
+        "HostedZoneId": {
+          "Ref": "Zone"
+        },
+        "Name": "beacon.packetquay.example.test.",
+        "Type": "A",
+        "TTL": "60",
+        "ResourceRecords": [
+          {
+            "Fn::GetAtt": [
+              "Beacon",
+              "PrivateIp"
+            ]
+          }
+        ]
+      }
+    },
+    "PortalRecord": {
+      "Type": "AWS::Route53::RecordSet",
+      "Properties": {
+        "HostedZoneId": {
+          "Ref": "Zone"
+        },
+        "Name": "portal.packetquay.example.test.",
+        "Type": "CNAME",
+        "TTL": "60",
+        "ResourceRecords": [
+          "console.packetquay.example.test."
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "Console": {
+      "Value": {
+        "Ref": "Console"
+      }
+    },
+    "Relay": {
+      "Value": {
+        "Ref": "Relay"
+      }
+    },
+    "Beacon": {
+      "Value": {
+        "Ref": "Beacon"
+      }
+    }
+  },
+  "Parameters": {
+    "Bucket": {
+      "Type": "String"
+    },
+    "AppSubnet": {
+      "Type": "String"
+    },
+    "Zone": {
+      "Type": "String"
+    },
+    "ConsoleGroup": {
+      "Type": "String"
+    },
+    "RelayGroup": {
+      "Type": "String"
+    },
+    "BeaconGroup": {
+      "Type": "String"
+    },
+    "AdminSecret": {
+      "Type": "String"
+    },
+    "AppSecret": {
+      "Type": "String"
+    },
+    "Ami": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    }
+  }
+}

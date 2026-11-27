@@ -1,0 +1,34 @@
+name: Deploy PacketQuay to AWS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: packetquay-aws
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    # AWS role MaxSessionDuration must be at least 5400 seconds.
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+      EXPECTED_ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
+      CFN_ROLE_ARN: ${{ vars.CFN_ROLE_ARN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test package and validate AWS templates
+        run: |
+          python3 -m pip install cfn-lint==1.61.0
+          bash scripts/check.sh
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-duration-seconds: 5400
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - name: Deploy and verify in VPC
+        run: bash scripts/deploy.sh

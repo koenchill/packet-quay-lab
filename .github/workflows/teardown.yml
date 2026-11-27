@@ -1,0 +1,32 @@
+name: Tear down PacketQuay in AWS
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DELETE to remove the nodes, database, and foundation stacks
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: packetquay-aws
+  cancel-in-progress: false
+jobs:
+  teardown:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'DELETE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      EXPECTED_ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-duration-seconds: 3600
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - name: Delete stacks
+        run: bash scripts/teardown.sh
