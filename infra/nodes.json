@@ -445,8 +445,9 @@
       "Type": "String"
     },
     "Ami": {
-      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
-      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+      "Type": "AWS::EC2::Image::Id",
+      "Description": "Pinned Amazon Linux 2023 AMI for us-east-1. Following the latest-AMI SSM parameter replaces every instance, and the fixed private IPs then collide during the update.",
+      "Default": "ami-0aacbf72109c53c0c"
     }
   }
 }
