@@ -368,6 +368,8 @@
                     "cloudformation:ExecuteChangeSet",
                     "cloudformation:DeleteChangeSet",
                     "cloudformation:DeleteStack",
+                    "cloudformation:GetTemplate",
+                    "cloudformation:GetTemplateSummary",
                     "cloudformation:DescribeStacks",
                     "cloudformation:DescribeStackEvents"
                   ],
