@@ -25,6 +25,8 @@ Changes from the review:
 | Remote installs | `deploy.sh` validates `AWS_REGION` and exports `AWS_DEFAULT_REGION` to the node, so the AWS CLI calls in `install.sh` and `init_db.py` do not depend on region discovery. |
 | systemd units | `RestartSec=5` and no start limit, so Relay and Console recover when the database or DNS is not ready at boot. The relay unit file is no longer created with mode 0600. |
 | IAM | The CloudFormation execution role can call `secretsmanager:GetRandomPassword`, which `GenerateSecretString` needs. The deploy role can call `ssm:GetParameters` for the AMI parameter. Update the setup stack before the first deployment. |
+| Console | NGINX serves only `index.html`, `console.js` and `style.css`, so `nginx.conf` is no longer downloadable. It also sends `nosniff`, frame denial, a same-origin content security policy, and hides the server version. These rules are covered by the NGINX integration test, which was not run in this pass. Run it before the first deployment. |
+| Artifact bucket | A bucket policy denies requests that do not use TLS. |
 | Tests | New HTTP edge case and Python 3.9 syntax tests, region tests for the deploy script, and teardown tests. |
 
 ## AWS verification status

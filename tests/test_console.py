@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener, HTTPSHandler
 
 from test_pipeline import ROOT, beacon, relay
@@ -70,9 +71,15 @@ class ConsoleIntegrationTest(unittest.TestCase):
                             threading.Event().wait(.1)
                     with opener.open(url + "/console.js", timeout=2) as response:
                         self.assertIn("javascript", response.headers["Content-Type"])
+                    with opener.open(url + "/", timeout=2) as response:
+                        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+                        self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
+                    for hidden in ("/nginx.conf", "/index.html/", "/.git/config"):
+                        with self.assertRaises(HTTPError, msg=hidden) as hidden_error:
+                            opener.open(url + hidden, timeout=2)
+                        self.assertEqual(hidden_error.exception.code, 404)
                     saved = beacon.verify(f"http://127.0.0.1:{server.server_port}", url, ca)
                     self.assertEqual(saved, store.get(saved["id"]))
-                    from urllib.error import HTTPError
                     with self.assertRaises(HTTPError) as error:
                         opener.open(Request(url + "/events/" + saved["id"], data=b"{}"), timeout=2)
                     self.assertEqual(error.exception.code, 403)
