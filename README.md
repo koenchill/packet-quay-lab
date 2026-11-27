@@ -31,6 +31,61 @@ The lab also uses a private Route 53 zone, three application security groups, on
 - The internal HTTP API is protected by security group rules.
 - The console and database paths use TLS.
 
+## AWS architecture
+
+```mermaid
+flowchart TB
+    user(["Operator workstation<br/>CONSOLE_ALLOWED_CIDR"])
+    net(["Internet"])
+    ssm["Systems Manager<br/>Session Manager"]
+
+    subgraph vpc["VPC 10.42.0.0/16 (us-east-1)"]
+        igw["Internet gateway"]
+        dns["Route 53 private zone<br/>packetquay.example.test"]
+
+        subgraph az1["Availability Zone 1"]
+            subgraph pub["Public subnet 10.42.0.0/24<br/>route 0.0.0.0/0 to internet gateway"]
+                console["Quay Console EC2<br/>10.42.0.10 + Elastic IP<br/>sg: Console"]
+                nat["NAT gateway<br/>Elastic IP"]
+            end
+            subgraph app["App subnet 10.42.10.0/24<br/>route 0.0.0.0/0 to NAT gateway"]
+                relay["Signal Relay EC2<br/>10.42.10.20<br/>sg: Relay"]
+                beacon["Event Beacon EC2<br/>10.42.10.30<br/>sg: Beacon"]
+            end
+            dba["DB subnet A 10.42.20.0/24<br/>local routes only"]
+        end
+
+        subgraph az2["Availability Zone 2"]
+            dbb["DB subnet B 10.42.21.0/24<br/>local routes only"]
+        end
+
+        rds[("RDS PostgreSQL<br/>private, encrypted, single AZ<br/>sg: Database")]
+    end
+
+    user -->|"HTTPS 443"| igw
+    igw --> console
+    beacon -->|"HTTPS 443"| console
+    beacon -->|"HTTP 8080"| relay
+    console -->|"HTTP 8080"| relay
+    relay -->|"PostgreSQL TLS 5432"| rds
+    rds -.-|"DB subnet group"| dba
+    rds -.-|"DB subnet group"| dbb
+    app -->|"outbound only"| nat
+    nat --> igw
+    igw --> net
+    ssm -.->|"operator shell and port forwarding"| console
+    ssm -.-> relay
+    ssm -.-> beacon
+```
+
+How it fits together:
+
+- **Public subnet:** holds Quay Console and the NAT gateway. The console's security group opens port 443 only to `CONSOLE_ALLOWED_CIDR` and to Event Beacon.
+- **App subnet:** holds Signal Relay and Event Beacon, with no public IPs. They reach the internet only through the NAT gateway, for package installs and AWS APIs.
+- **Database subnets:** the RDS instance uses two subnets in different Availability Zones, as RDS requires. They have no route to the internet.
+- **Security groups:** the only allowed flows are Beacon to Console on 443, Beacon and Console to Relay on 8080, and Relay to the database on 5432.
+- **Stacks:** `foundation` creates the VPC, subnets, gateways, security groups, and DNS zone. `database` creates the RDS instance and its secrets. `nodes` creates the three instances, the Elastic IP, and the DNS records.
+
 ## Deploy from GitHub
 
 1. Copy the repository contents, including `.github/`, into a GitHub repository. Use `main` as the deployment branch, and review changes to it because the workflow runs code in AWS.
