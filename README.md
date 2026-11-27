@@ -1,6 +1,6 @@
 # PacketQuay Lab
 
-A personal Linux and AWS networking project. Event Beacon sends a synthetic event to Signal Relay. Signal Relay writes to PostgreSQL. Quay Console retrieves the same event over HTTPS.
+A personal Linux and AWS networking project. Event Beacon sends a synthetic event to Signal Relay, which writes it to PostgreSQL. Quay Console then retrieves the same event over HTTPS.
 
 ```mermaid
 flowchart LR
@@ -17,17 +17,36 @@ flowchart LR
 | Quay Console | Amazon Linux EC2 in the public subnet with an Elastic IP, 10.42.0.10 | console.packetquay.example.test |
 | Signal Relay | Private Amazon Linux EC2, 10.42.10.20 | relay.packetquay.example.test |
 | Event Beacon | Private Amazon Linux EC2, 10.42.10.30 | beacon.packetquay.example.test |
-| PostgreSQL | Private encrypted Single AZ RDS | RDS endpoint from the database stack |
+| PostgreSQL | Private encrypted single-AZ RDS | RDS endpoint from the database stack |
 
-The lab uses a private Route 53 zone, three application security groups, one database security group, and Systems Manager for operator access. A dedicated NAT gateway supplies outbound access for AWS APIs and package installs. The repository is suitable for public viewing. Signal Relay, Event Beacon, and the database stay private. Quay Console sits in the public subnet with an Elastic IP, but port 443 stays closed to the internet unless you set `CONSOLE_ALLOWED_CIDR`. Session Manager access works either way. The lab stores synthetic events only. It uses security group restrictions for the internal HTTP API and TLS for the console and database paths.
+The lab also uses a private Route 53 zone, three application security groups, one database security group, and Systems Manager for operator access. A NAT gateway provides outbound access for AWS APIs and package installs.
+
+**Network exposure**
+- Signal Relay, Event Beacon, and the database stay private.
+- Quay Console is in the public subnet with an Elastic IP. Port 443 is closed to the internet unless you set `CONSOLE_ALLOWED_CIDR`.
+- Session Manager access works either way.
+
+**Data and security**
+- The lab stores synthetic events only.
+- The internal HTTP API is protected by security group rules.
+- The console and database paths use TLS.
 
 ## Deploy from GitHub
 
-1. Extract the ZIP and add the contents of `packetquay-lab/`, including `.github/`, to the root of your GitHub repository. Use `main` for the deployment branch. Review changes to that branch because the workflow runs code in AWS.
-2. In a dedicated AWS sandbox, create or reuse the IAM OIDC provider for `https://token.actions.githubusercontent.com`, with audience `sts.amazonaws.com`. Copy its ARN. Use an AWS Region with at least two available Availability Zones, EC2 `t3.micro` and RDS `db.t4g.micro` support. Set an AWS budget alert before provisioning.
-3. Deploy `infra/setup.json` once with CloudFormation under an authorized AWS setup identity. Supply `GitHubProviderArn` and the exact `GitHubSubject` for your repository and main branch. Older repositories commonly use `repo:OWNER/REPO:ref:refs/heads/main`. Repositories using immutable claims use `repo:OWNER@OWNER-ID/REPO@REPO-ID:ref:refs/heads/main`. Use the applicable format for your repository. Confirm IAM resource creation. The setup stack creates the artifact bucket and the deployment and execution roles. The execution policy is intended for an isolated sandbox and grants resource creation permissions within the chosen Region.
-4. Under GitHub repository Settings → Secrets and variables → Actions → Variables, add the setup stack outputs as shown below. The AWS deployment uses temporary credentials. Leave the account values out of committed files.
-5. Open Actions → Deploy PacketQuay to AWS → Run workflow from `main`. Read the smoke test event ID in the job log. The workflow publishes the release bundle to private S3, deploys foundation then database then nodes, installs the release through Systems Manager, and runs the end to end test from Event Beacon. Repeat after committing a small console change. An update that reuses the database preserves prior event IDs.
+1. Copy the repository contents, including `.github/`, into a GitHub repository. Use `main` as the deployment branch, and review changes to it because the workflow runs code in AWS.
+2. In a dedicated AWS sandbox, create or reuse the IAM OIDC provider for `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com`, and copy its ARN. Choose a Region with at least two Availability Zones and support for EC2 `t3.micro` and RDS `db.t4g.micro`. Set an AWS budget alert before you provision anything.
+3. Deploy `infra/setup.json` once in CloudFormation, using an authorized AWS setup identity.
+   - Supply `GitHubProviderArn` and the exact `GitHubSubject` for your repository and `main` branch.
+   - Use `repo:OWNER/REPO:ref:refs/heads/main` for most repositories. If your repository uses immutable claims, use `repo:OWNER@OWNER-ID/REPO@REPO-ID:ref:refs/heads/main`.
+   - Confirm IAM resource creation. The stack creates the artifact bucket and the deployment and execution roles. The execution policy is meant for an isolated sandbox and can create resources in the chosen Region.
+4. In GitHub, go to Settings → Secrets and variables → Actions → Variables. Add the setup stack outputs as variables, as in the table below. Deployments use temporary AWS credentials, so keep account values out of committed files.
+5. Go to Actions → Deploy PacketQuay to AWS → Run workflow, and run it from `main`. The workflow:
+   - publishes the release bundle to private S3
+   - deploys the foundation, database, and nodes stacks, in that order
+   - installs the release through Systems Manager
+   - runs the end-to-end test from Event Beacon
+
+   Read the smoke test event ID in the job log. A later deploy that reuses the database keeps earlier event IDs.
 
 | Setup output | GitHub variable |
 | --- | --- |
@@ -37,40 +56,58 @@ The lab uses a private Route 53 zone, three application security groups, one dat
 | AWSACCOUNTID | AWS_ACCOUNT_ID |
 | AWSREGION | AWS_REGION |
 
-Optionally add the variable `CONSOLE_ALLOWED_CIDR`, such as `203.0.113.7/32`, to allow that address to reach Quay Console directly on its Elastic IP instead of through the tunnel. Without it, port 443 is closed to the internet. See the [operations runbook](docs/operations.md) before using it.
+**Optional variable:** `CONSOLE_ALLOWED_CIDR`, such as `203.0.113.7/32`, lets that address reach Quay Console directly on its Elastic IP instead of through the tunnel. Without it, port 443 stays closed to the internet. Read the [operations runbook](docs/operations.md) before you use it.
 
-The workflow fails when an instance fails to register, an install fails, or the event readback fails. On a first failure, open the run log and inspect the first failing CloudFormation resource event or Systems Manager command. Check EC2 agent connectivity and NAT if the instance stays offline. See [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) and [OIDC subject formats](https://docs.github.com/en/actions/reference/security/oidc).
+**Pinned AMI:** the nodes stack uses a fixed Amazon Linux 2023 AMI for `us-east-1`. `scripts/deploy.sh` passes it as `Ami`, and `NODE_AMI_ID` overrides it. Following the latest AMI would replace every instance on a new release, and the fixed private IPs would then collide. Update the pin when you want a newer image. It is region-specific, so change it if you deploy elsewhere.
+
+**If the workflow fails:** open the run log and find the first failing CloudFormation resource event or Systems Manager command. If an instance stays offline, check EC2 agent connectivity and the NAT gateway. See [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) and [OIDC subject formats](https://docs.github.com/en/actions/reference/security/oidc).
 
 ## Open Quay Console
 
-Start a Session Manager shell on the console instance and retrieve the **public** lab CA using `sudo cat /etc/packetquay/tls/ca.pem`. Save the PEM locally as `lab-ca.pem`. With the AWS CLI and Session Manager plugin, open a tunnel in one terminal:
+1. Start a Session Manager shell on the console instance and print the **public** lab CA with `sudo cat /etc/packetquay/tls/ca.pem`. Save it locally as `lab-ca.pem`.
+2. With the AWS CLI and Session Manager plugin, open a tunnel in one terminal:
 
-```bash
-aws ssm start-session --target "$CONSOLE_INSTANCE_ID" \
-  --document-name AWS-StartPortForwardingSession \
-  --parameters '{"portNumber":["443"],"localPortNumber":["8443"]}'
-```
+   ```bash
+   aws ssm start-session --target "$CONSOLE_INSTANCE_ID" \
+     --document-name AWS-StartPortForwardingSession \
+     --parameters '{"portNumber":["443"],"localPortNumber":["8443"]}'
+   ```
 
-In another terminal, verify name, trust, and reachability through the tunnel:
+3. In another terminal, check the name, trust, and reachability through the tunnel:
 
-```bash
-curl --fail --cacert lab-ca.pem \
-  --connect-to console.packetquay.example.test:443:127.0.0.1:8443 \
-  https://console.packetquay.example.test/readyz
-```
+   ```bash
+   curl --fail --cacert lab-ca.pem \
+     --connect-to console.packetquay.example.test:443:127.0.0.1:8443 \
+     https://console.packetquay.example.test/readyz
+   ```
 
-For a browser test, add `127.0.0.1 console.packetquay.example.test` to the workstation hosts file and trust the lab CA in the test browser profile. Open `https://console.packetquay.example.test:8443` while the tunnel runs. Enter the event ID from Actions. Remove the hosts entry and lab CA trust after testing. Console replacement or certificate renewal issues a new CA, which the workflow copies to Beacon for its smoke test. See [Session Manager port forwarding](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html).
+4. To test in a browser, add `127.0.0.1 console.packetquay.example.test` to your hosts file and trust the lab CA in the test browser profile. While the tunnel runs, open `https://console.packetquay.example.test:8443` and enter the event ID from Actions.
+5. When you finish, remove the hosts entry and the CA trust.
+
+Replacing the console or renewing its certificate issues a new CA. The workflow copies it to Beacon for the smoke test. See [Session Manager port forwarding](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html).
 
 ## Practice and testing
 
-[Networking drills](docs/lab.md) covers FQDNs, resolver behavior, security groups, listeners, TLS, and database readiness. Run the portable checks with `bash scripts/check.sh` using Python 3, Bash, Node.js, OpenSSL, and jq. The suite uses temporary files, loopback services, and a simulated AWS CLI. Install `cfn-lint` to validate the stack templates. The optional PostgreSQL test requires a disposable TLS-enabled Postgres server, the app requirements, a `packetquay` database owned by a `pqadmin` login with CREATEROLE and test password `localtestpassword`, and `PACKETQUAY_TEST_POSTGRES=1`. Set `PQ_DB_HOST`, `PQ_DB_CA`, and optionally `PGPORT` and `PGHOSTADDR`.
+[Networking drills](docs/lab.md) cover FQDNs, resolver behavior, security groups, listeners, TLS, and database readiness.
 
-The relay instance uses the RDS administrator secret to provision the restricted application login and synchronize its password during release installation. The running service connects as the application login. This keeps the sandbox deployment compact. An environment requiring tighter credential isolation should move database initialization to a separate, short lived operator or task.
+Run the portable checks with `bash scripts/check.sh`. You need Python 3, Bash, Node.js, OpenSSL, and `jq`. Without `jq`, the deploy tests are skipped. The suite uses temporary files, loopback services, and a simulated AWS CLI. Install `cfn-lint` to validate the stack templates.
 
-To run the real NGINX integration, set `PACKETQUAY_TEST_NGINX` to the NGINX executable and, if needed, `PACKETQUAY_MIME_TYPES` to its MIME types file. The test uses loopback ports and temporary certificates. See [validation results](docs/validation.md).
+**Optional PostgreSQL test.** It needs:
+- a disposable TLS-enabled Postgres server and the app requirements
+- a `packetquay` database owned by a `pqadmin` login with CREATEROLE, and the test password `localtestpassword`
+- `PACKETQUAY_TEST_POSTGRES=1`, plus `PQ_DB_HOST`, `PQ_DB_CA`, and optionally `PGPORT` and `PGHOSTADDR`
+
+**Optional NGINX integration test.** Set `PACKETQUAY_TEST_NGINX` to the NGINX executable and, if needed, `PACKETQUAY_MIME_TYPES` to its MIME types file. The test uses loopback ports and temporary certificates. See [validation results](docs/validation.md).
+
+**Database credentials.** During release installation, the relay instance uses the RDS administrator secret to create the restricted application login and sync its password. The running service connects as the application login. This keeps the sandbox compact. If you need tighter credential isolation, move database initialization to a separate, short-lived operator or task.
 
 ## Stop lab spend
 
-Run Actions → Tear down PacketQuay in AWS from `main` and type `DELETE`. The workflow deletes `packetquay-nodes`, then `packetquay-database`, then `packetquay-foundation`, and waits for each deletion. Update the setup stack with the current `infra/setup.json` first so the deployment role can delete stacks. You can also delete the three stacks manually in that order. See the [operations runbook](docs/operations.md) for health checks and troubleshooting. The database template deletes synthetic lab data on deletion or replacement. The setup stack stays available for future runs and retains release artifacts for 30 days. For full cleanup, empty the artifact bucket and delete the setup stack. Review billing and check for retained or manually created resources.
+1. Update the setup stack with the current `infra/setup.json`, so the deployment role can delete stacks.
+2. Go to Actions → Tear down PacketQuay in AWS, run it from `main`, and type `DELETE`. The workflow deletes `packetquay-nodes`, then `packetquay-database`, then `packetquay-foundation`, and waits for each deletion. You can also delete those three stacks manually in that order.
+3. For full cleanup, empty the artifact bucket and delete the setup stack. The setup stack otherwise stays for future runs and keeps release artifacts for 30 days.
+4. Review billing and check for retained or manually created resources.
+
+The database template deletes synthetic lab data when it is deleted or replaced. See the [operations runbook](docs/operations.md) for health checks and troubleshooting.
 
 Keep account-specific evidence, access tokens, credentials, and private keys out of the public repository.
