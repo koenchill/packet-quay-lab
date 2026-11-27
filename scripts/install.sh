@@ -54,13 +54,15 @@ ExecStartPre=/opt/packetquay/venv/bin/python /opt/packetquay/app/relay/relay.py 
 ExecStart=/opt/packetquay/venv/bin/python /opt/packetquay/app/relay/relay.py --bind 10.42.10.20
 NoNewPrivileges=true
 ProtectSystem=strict
-ProtectHome=true
+ProtectHome=read-only
 PrivateTmp=true
 Restart=on-failure
 RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+    # ProtectHome=true makes /home unreadable, and libpq treats an unreadable
+    # ~/.postgresql/postgresql.crt as a fatal error instead of a missing optional file.
     systemctl daemon-reload
     systemctl enable packetquay-relay
     systemctl restart packetquay-relay
