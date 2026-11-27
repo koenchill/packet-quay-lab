@@ -98,19 +98,19 @@ class DeployTest(unittest.TestCase):
                       and a[a.index("--stack-name") + 1] == f"packetquay-{stack}")
         return deploy[deploy.index("--parameter-overrides") + 1:]
 
-    def test_console_stays_private_by_default(self):
+    def test_console_port_stays_closed_without_an_allowed_client(self):
         run, log = self.run_workflow()
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("ConsoleClientCidr=", self.overrides(log, "foundation"))
-        self.assertIn("ExposeConsole=false", self.overrides(log, "nodes"))
-        self.assertNotIn("public IP", run.stdout)
+        self.assertIn("443 closed to the internet", run.stdout)
+        self.assertNotIn("ExposeConsole", " ".join(self.overrides(log, "nodes")))
 
-    def test_console_is_exposed_only_to_the_allowed_cidr(self):
+    def test_console_is_reachable_only_from_the_allowed_cidr(self):
         run, log = self.run_workflow(cidr="100.15.16.19/32")
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("ConsoleClientCidr=100.15.16.19/32", self.overrides(log, "foundation"))
-        self.assertIn("ExposeConsole=true", self.overrides(log, "nodes"))
-        self.assertIn("Quay Console public IP (443 allowed from 100.15.16.19/32)", run.stdout)
+        self.assertIn("(443 allowed from 100.15.16.19/32)", run.stdout)
+        self.assertIn("PublicSubnet=publicsubnet", self.overrides(log, "nodes"))
 
     def test_open_or_wide_client_ranges_are_rejected_before_changes(self):
         for cidr in ("0.0.0.0/0", "0.0.0.0/32", "10.0.0.0/16", "100.15.16.19", "100.15.16.19/32; rm -rf /"):

@@ -14,12 +14,12 @@ flowchart LR
 
 | Component | Placement | Name |
 | --- | --- | --- |
-| Quay Console | Private Amazon Linux EC2, 10.42.10.10 | console.packetquay.example.test |
+| Quay Console | Amazon Linux EC2 in the public subnet with an Elastic IP, 10.42.0.10 | console.packetquay.example.test |
 | Signal Relay | Private Amazon Linux EC2, 10.42.10.20 | relay.packetquay.example.test |
 | Event Beacon | Private Amazon Linux EC2, 10.42.10.30 | beacon.packetquay.example.test |
 | PostgreSQL | Private encrypted Single AZ RDS | RDS endpoint from the database stack |
 
-The lab uses a private Route 53 zone, three application security groups, one database security group, and Systems Manager for operator access. A dedicated NAT gateway supplies outbound access for AWS APIs and package installs. The repository is suitable for public viewing. AWS services stay private. The lab stores synthetic events only. It uses security group restrictions for the internal HTTP API and TLS for the console and database paths.
+The lab uses a private Route 53 zone, three application security groups, one database security group, and Systems Manager for operator access. A dedicated NAT gateway supplies outbound access for AWS APIs and package installs. The repository is suitable for public viewing. Signal Relay, Event Beacon, and the database stay private. Quay Console sits in the public subnet with an Elastic IP, but port 443 stays closed to the internet unless you set `CONSOLE_ALLOWED_CIDR`. Session Manager access works either way. The lab stores synthetic events only. It uses security group restrictions for the internal HTTP API and TLS for the console and database paths.
 
 ## Deploy from GitHub
 
@@ -37,7 +37,7 @@ The lab uses a private Route 53 zone, three application security groups, one dat
 | AWSACCOUNTID | AWS_ACCOUNT_ID |
 | AWSREGION | AWS_REGION |
 
-Optionally add the variable `CONSOLE_ALLOWED_CIDR`, such as `203.0.113.7/32`, to reach Quay Console directly from that address instead of through the tunnel. See the [operations runbook](docs/operations.md) before using it.
+Optionally add the variable `CONSOLE_ALLOWED_CIDR`, such as `203.0.113.7/32`, to allow that address to reach Quay Console directly on its Elastic IP instead of through the tunnel. Without it, port 443 is closed to the internet. See the [operations runbook](docs/operations.md) before using it.
 
 The workflow fails when an instance fails to register, an install fails, or the event readback fails. On a first failure, open the run log and inspect the first failing CloudFormation resource event or Systems Manager command. Check EC2 agent connectivity and NAT if the instance stays offline. See [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) and [OIDC subject formats](https://docs.github.com/en/actions/reference/security/oidc).
 

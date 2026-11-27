@@ -51,8 +51,8 @@ From Beacon, test the right name with the CA, then compare with a request using 
 ```bash
 CA=/opt/packetquay/lab-ca.pem
 curl --fail --cacert "$CA" https://console.packetquay.example.test/healthz
-curl --cacert "$CA" https://10.42.10.10/healthz
-openssl s_client -connect 10.42.10.10:443 \
+curl --cacert "$CA" https://10.42.0.10/healthz
+openssl s_client -connect 10.42.0.10:443 \
   -servername console.packetquay.example.test \
   -verify_hostname console.packetquay.example.test \
   -CAfile "$CA" -verify_return_error </dev/null

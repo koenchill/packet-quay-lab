@@ -9,7 +9,7 @@
     }
   },
   "Conditions": {
-    "ExposeConsole": {
+    "HasConsoleClientCidr": {
       "Fn::Not": [
         {
           "Fn::Equals": [
@@ -328,7 +328,7 @@
     },
     "OperatorToConsole": {
       "Type": "AWS::EC2::SecurityGroupIngress",
-      "Condition": "ExposeConsole",
+      "Condition": "HasConsoleClientCidr",
       "Properties": {
         "GroupId": {
           "Ref": "ConsoleGroup"

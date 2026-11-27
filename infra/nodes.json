@@ -1,15 +1,5 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Conditions": {
-    "ConsoleIsPublic": {
-      "Fn::Equals": [
-        {
-          "Ref": "ExposeConsole"
-        },
-        "true"
-      ]
-    }
-  },
   "Resources": {
     "ConsoleRole": {
       "Type": "AWS::IAM::Role",
@@ -70,28 +60,14 @@
         },
         "InstanceType": "t3.micro",
         "SubnetId": {
-          "Fn::If": [
-            "ConsoleIsPublic",
-            {
-              "Ref": "PublicSubnet"
-            },
-            {
-              "Ref": "AppSubnet"
-            }
-          ]
+          "Ref": "PublicSubnet"
         },
         "SecurityGroupIds": [
           {
             "Ref": "ConsoleGroup"
           }
         ],
-        "PrivateIpAddress": {
-          "Fn::If": [
-            "ConsoleIsPublic",
-            "10.42.0.10",
-            "10.42.10.10"
-          ]
-        },
+        "PrivateIpAddress": "10.42.0.10",
         "IamInstanceProfile": {
           "Ref": "ConsoleProfile"
         },
@@ -127,7 +103,6 @@
     },
     "ConsoleIp": {
       "Type": "AWS::EC2::EIP",
-      "Condition": "ConsoleIsPublic",
       "Properties": {
         "Domain": "vpc",
         "InstanceId": {
@@ -421,7 +396,6 @@
   },
   "Outputs": {
     "ConsolePublicIp": {
-      "Condition": "ConsoleIsPublic",
       "Value": {
         "Ref": "ConsoleIp"
       }
@@ -451,14 +425,6 @@
     },
     "PublicSubnet": {
       "Type": "String"
-    },
-    "ExposeConsole": {
-      "Type": "String",
-      "Default": "false",
-      "AllowedValues": [
-        "true",
-        "false"
-      ]
     },
     "Zone": {
       "Type": "String"
