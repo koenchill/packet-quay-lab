@@ -115,7 +115,7 @@
           "Ref": "Vpc"
         },
         "CidrBlock": "10.42.0.0/24",
-        "MapPublicIpOnLaunch": false,
+        "MapPublicIpOnLaunch": true,
         "AvailabilityZone": {
           "Fn::Select": [
             0,
