@@ -127,6 +127,7 @@
                     "rds:RemoveTagsFromResource",
                     "rds:ListTagsForResource",
                     "secretsmanager:CreateSecret",
+                    "secretsmanager:GetRandomPassword",
                     "secretsmanager:DescribeSecret",
                     "secretsmanager:TagResource",
                     "secretsmanager:UntagResource",
@@ -316,6 +317,15 @@
                     "StringEquals": {
                       "iam:PassedToService": "cloudformation.amazonaws.com"
                     }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameters"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/ami-amazon-linux-latest/*"
                   }
                 },
                 {

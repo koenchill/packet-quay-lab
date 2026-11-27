@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sqlite3
 
 EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -109,7 +110,8 @@ def make_handler(store):
                 event_id = payload.get("id") if isinstance(payload, dict) else None
                 if not isinstance(event_id, str) or not EVENT_ID.fullmatch(event_id):
                     raise ValueError
-            except (ValueError, TimeoutError):
+            except (ValueError, TimeoutError, socket.timeout):
+                # socket.timeout is not TimeoutError before Python 3.10 (Amazon Linux 2023 uses 3.9).
                 self.reply(400, {"error": "expected a valid event id in a JSON object"})
                 return
             try:

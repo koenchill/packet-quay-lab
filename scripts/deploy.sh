@@ -4,6 +4,7 @@ set -euo pipefail
 : "${AWS_REGION:?}" "${ARTIFACT_BUCKET:?}" "${GITHUB_SHA:?}" "${EXPECTED_ACCOUNT:?}"
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 [[ "$ARTIFACT_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+[[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]]
 [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_ACCOUNT" ]]
 export AWS_PAGER=""
 tmp=$(mktemp -d)
@@ -83,7 +84,9 @@ install_node() {
   local id=$1 role=$2 args
   shift 2
   printf -v args '%q ' "$role" "$@"
+  # Systems Manager shells do not always carry a region, and install.sh calls the AWS CLI on the node.
   run_remote "$id" "set -eu
+export AWS_DEFAULT_REGION='$AWS_REGION'
 release_dir=\$(mktemp -d)
 trap 'rm -rf \"\$release_dir\"' EXIT
 aws s3 cp 's3://$ARTIFACT_BUCKET/$key' \"\$release_dir/release.tar.gz\" --only-show-errors

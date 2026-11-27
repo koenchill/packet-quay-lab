@@ -36,7 +36,7 @@ elif (service, action) == ("ssm", "get-command-invocation"):
 
 @unittest.skipUnless(shutil.which("jq"), "requires jq")
 class DeployTest(unittest.TestCase):
-    def run_workflow(self, fail=False, account="123456789012"):
+    def run_workflow(self, fail=False, account="123456789012", region="us-east-1"):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             cli = work / "aws"
@@ -45,13 +45,14 @@ class DeployTest(unittest.TestCase):
             subprocess.run(["bash", "scripts/tls.sh", str(work / "tls")], cwd=ROOT,
                            check=True, capture_output=True)
             log = work / "trace"
-            env = dict(os.environ, PATH=f"{work}:{os.environ['PATH']}", AWS_REGION="us-east-1",
+            env = dict(os.environ, PATH=f"{work}:{os.environ['PATH']}", AWS_REGION=region,
                        EXPECTED_ACCOUNT=account, ARTIFACT_BUCKET="test-artifacts",
                        GITHUB_SHA="a"*40, AWS_TRACE=str(log), TEST_CA=str(work / "tls/ca.pem"),
                        FAIL_SSM="1" if fail else "", CFN_ROLE_ARN="")
             run = subprocess.run(["bash", "scripts/deploy.sh"], cwd=ROOT, env=env,
                                  capture_output=True, text=True, timeout=15)
-            return run, [json.loads(line) for line in log.read_text().splitlines()]
+            lines = log.read_text().splitlines() if log.exists() else []
+            return run, [json.loads(line) for line in lines]
 
     def test_remote_deployment_and_verification_order(self):
         run, log = self.run_workflow()
@@ -69,6 +70,19 @@ class DeployTest(unittest.TestCase):
         self.assertIn("simulated install failure", run.stderr)
         self.assertEqual(sum(a[:2] == ["ssm", "send-command"] for a in log), 1)
         self.assertNotIn("verified commit", run.stdout)
+
+    def test_remote_installs_receive_the_region(self):
+        run, log = self.run_workflow(region="eu-west-2")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        installs = [a for a in log if a[:2] == ["ssm", "send-command"] and "install.sh" in " ".join(a)]
+        self.assertEqual(len(installs), 3)
+        for command in installs:
+            self.assertIn("AWS_DEFAULT_REGION='eu-west-2'", " ".join(command))
+
+    def test_malformed_region_is_rejected_before_changes(self):
+        run, log = self.run_workflow(region="us-east-1'; touch /tmp/x; '")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(len(log), 0)
 
     def test_unexpected_account_stops_before_changes(self):
         run, log = self.run_workflow(account="000000000000")

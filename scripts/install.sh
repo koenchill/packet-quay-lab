@@ -15,9 +15,11 @@ case "$role" in
 Description=Quay Console
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 [Service]
 ExecStart=/usr/sbin/nginx -c /opt/packetquay/app/console/nginx.conf -g 'daemon off;'
 Restart=on-failure
+RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -38,11 +40,13 @@ EOF
     umask 077
     /opt/packetquay/venv/bin/python app/relay/init_db.py
     chmod 0600 /etc/packetquay/relay.env
+    umask 022
     cat > /etc/systemd/system/packetquay-relay.service <<'EOF'
 [Unit]
 Description=Signal Relay
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 [Service]
 User=packetquay
 EnvironmentFile=/etc/packetquay/relay.env
@@ -53,6 +57,7 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 Restart=on-failure
+RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
